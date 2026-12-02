@@ -127,8 +127,8 @@ async function sendToChat(chatId, text) {
     const prefix = chunks.length > 1 ? `(${i + 1}/${chunks.length}) ` : '';
     const r = await runProcess(
       config.larkCli,
-      ['im', '+messages-send', '--as', 'bot', '--chat-id', chatId, '--text', prefix + chunks[i]],
-      { timeoutMs: 60000, cwd: __dirname }
+      ['im', '+messages-send', '--as', 'bot', '--chat-id', chatId, '--text', '-'],
+      { input: prefix + chunks[i], timeoutMs: 60000, cwd: __dirname }
     );
     if (r.code !== 0) log(`send failed chat=${chatId}: ${(r.err || r.out).slice(0, 300)}`);
   }

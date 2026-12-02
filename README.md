@@ -315,7 +315,9 @@ lark-cli auth login --scope "calendar:calendar.event:read" --no-wait
 
 **5. 回复被截断**
 
-飞书单条文本有长度限制,桥接会按 `replyChunkSize` 自动分条发送。
+飞书单条文本有长度限制,桥接会按 `replyChunkSize` 自动分条发送。发送时内容通过 **stdin**
+传给 `lark-cli ... --text -`,不会因为消息里的换行在命令行层被截断;如果你的平台出现只收到
+第一行的情况,请确认没有把 `--text` 改成行内字符串传参。
 
 ---
 
