@@ -212,6 +212,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\register-scheduled-ta
 .\scripts\windows\stop-bridge.cmd
 ```
 
+启动脚本会为每个仓库目录生成唯一实例 tag,重复执行不会产生多个桥接进程(多实例会导致
+同一条飞书消息被回复多次);停止脚本只清理本仓库的实例。
+
 ### Linux(systemd user)
 
 ```bash
@@ -339,8 +342,9 @@ lark-cli-agent-bridge/
 │   └── config.example.json         # 配置示例
 ├── scripts/
 │   ├── windows/
-│   │   ├── start-bridge.ps1        # 启动(幂等)
+│   │   ├── start-bridge.ps1        # 启动(幂等,单实例)
 │   │   ├── start-bridge.cmd
+│   │   ├── stop-bridge.ps1         # 停止(按实例 tag 清理,不会误杀其他实例)
 │   │   ├── stop-bridge.cmd
 │   │   └── register-scheduled-task.ps1
 │   ├── linux/
