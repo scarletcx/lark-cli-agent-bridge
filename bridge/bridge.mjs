@@ -30,7 +30,7 @@ function loadConfig() {
   cfg.larkCli = process.env.LARK_CLI || cfg.larkCli || 'lark-cli';
   cfg.agent = cfg.agent || {};
   cfg.agent.command = process.env.AGENT_COMMAND || cfg.agent.command || 'cmdc';
-  cfg.agent.args = cfg.agent.args || ['-p', '--continue'];
+  cfg.agent.args = cfg.agent.args || ['-p'];
   cfg.agent.inputMode = cfg.agent.inputMode || 'stdin';
   cfg.agent.cwd = cfg.agent.cwd || process.cwd();
   cfg.agent.timeoutSec = Number(cfg.agent.timeoutSec || 1200);
@@ -38,10 +38,27 @@ function loadConfig() {
   cfg.allowGroupChats = !!cfg.allowGroupChats;
   cfg.ackText = cfg.ackText === undefined ? '⏳ 处理中…' : cfg.ackText;
   cfg.replyChunkSize = Number(cfg.replyChunkSize || 3500);
+  cfg.session = cfg.session || {};
+  cfg.session.enabled = !!cfg.session.enabled;
+  cfg.session.resumeArgs = cfg.session.resumeArgs || [];
+  cfg.session.captureRegex = cfg.session.captureRegex || null;
+  cfg.session.invalidRegex = cfg.session.invalidRegex || null;
   return cfg;
 }
 
 const config = loadConfig();
+
+const SESSIONS_PATH = path.join(__dirname, 'sessions.json');
+
+function loadSessions() {
+  try { return JSON.parse(fs.readFileSync(SESSIONS_PATH, 'utf8')); } catch { return {}; }
+}
+
+function saveSessions(map) {
+  try { fs.writeFileSync(SESSIONS_PATH, JSON.stringify(map, null, 2)); } catch (e) { log('save sessions failed: ' + e.message); }
+}
+
+const sessions = loadSessions();
 
 function log(msg) {
   const line = `[${new Date().toISOString()}] ${msg}`;
@@ -134,47 +151,78 @@ async function sendToChat(chatId, text) {
   }
 }
 
-function buildAgentArgs(prompt) {
-  const args = [...config.agent.args];
+function buildAgentArgs(prompt, extraArgs = []) {
+  const args = [...config.agent.args, ...extraArgs];
   if (config.agent.inputMode === 'arg') {
     const i = args.findIndex((a) => a.includes('{prompt}'));
     if (i >= 0) args[i] = args[i].replace('{prompt}', prompt);
     else args.push(prompt);
-    return args;
   }
   return args;
 }
 
+function resumeArgsFor(sessionId) {
+  return config.session.resumeArgs.map((a) => a.replace('{sessionId}', sessionId));
+}
+
+async function runAgent(senderId, prompt, forceNew) {
+  const sid = sessions[senderId];
+  const agentOptions = () => ({
+    input: config.agent.inputMode === 'stdin' ? prompt : undefined,
+    timeoutMs: config.agent.timeoutSec * 1000,
+    cwd: config.agent.cwd,
+  });
+
+  if (config.session.enabled && sid && !forceNew) {
+    const r = await runProcess(config.agent.command, buildAgentArgs(prompt, resumeArgsFor(sid)), agentOptions());
+    if (r.code === 0) return { ...r, sessionUsed: sid };
+    const invalid = config.session.invalidRegex && new RegExp(config.session.invalidRegex, 'i').test(r.err || '');
+    if (!invalid) return { ...r, sessionUsed: sid };
+    log(`resume rejected for ${senderId.slice(0, 12)}..., starting fresh`);
+    delete sessions[senderId];
+    saveSessions(sessions);
+  }
+
+  const r = await runProcess(config.agent.command, buildAgentArgs(prompt), agentOptions());
+  if (config.session.enabled && config.session.captureRegex) {
+    const m = new RegExp(config.session.captureRegex).exec(`${r.err || ''}\n${r.out || ''}`);
+    if (m && m[1]) {
+      sessions[senderId] = m[1];
+      saveSessions(sessions);
+      log(`session for ${senderId.slice(0, 12)}... -> ${m[1].slice(0, 8)}`);
+      return { ...r, sessionUsed: m[1] };
+    }
+  }
+  return { ...r, sessionUsed: null };
+}
+
 async function handleMessage(ev) {
+  const senderId = ev.sender_id;
   const text = (ev.content || '').trim();
   const chatId = ev.chat_id;
   if (!text || !chatId) return;
 
-  log(`recv msg_id=${ev.message_id} chat=${chatId} type=${ev.chat_type} text=${JSON.stringify(text.slice(0, 120))}`);
+  log(`recv msg_id=${ev.message_id} sender=${senderId.slice(0, 12)}... chat=${chatId} type=${ev.chat_type} text=${JSON.stringify(text.slice(0, 120))}`);
+
+  if (text === '/new' || text === '/reset') {
+    delete sessions[senderId];
+    saveSessions(sessions);
+    await sendToChat(chatId, '已为你开启新会话。');
+    return;
+  }
 
   let prompt = text;
-  let useContinue = true;
+  let forceNew = false;
   if (prompt.startsWith('/new ')) {
     prompt = prompt.slice(5).trim();
-    useContinue = false;
+    forceNew = true;
   }
   if (!prompt) return;
 
   if (config.ackText) await sendToChat(chatId, config.ackText);
 
-  const args = buildAgentArgs(prompt);
-  if (!useContinue) {
-    const filtered = args.filter((a) => a !== '--continue' && a !== '-c');
-    args.length = 0;
-    args.push(...filtered);
-  }
-
   const started = Date.now();
-  const r = await runProcess(config.agent.command, args, {
-    input: config.agent.inputMode === 'stdin' ? prompt : undefined,
-    timeoutMs: config.agent.timeoutSec * 1000,
-    cwd: config.agent.cwd,
-  });
+  const r = await runAgent(senderId, prompt, forceNew);
   const secs = ((Date.now() - started) / 1000).toFixed(1);
 
   let reply = (r.out || '').trim();
@@ -182,7 +230,7 @@ async function handleMessage(ev) {
     const e = (r.err || '').trim();
     reply = r.code === 0 ? '(无输出)' : `执行失败(exit ${r.code})\n${e.slice(-1500)}`;
   }
-  log(`done msg_id=${ev.message_id} exit=${r.code} in ${secs}s, reply ${reply.length} chars`);
+  log(`done msg_id=${ev.message_id} sender=${senderId.slice(0, 12)}... session=${(r.sessionUsed || 'new').slice(0, 8)} exit=${r.code} in ${secs}s, reply ${reply.length} chars`);
   await sendToChat(chatId, reply);
 }
 

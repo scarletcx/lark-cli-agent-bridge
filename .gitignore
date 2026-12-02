@@ -1,5 +1,6 @@
 node_modules/
 bridge/config.json
+bridge/sessions.json
 bridge/bridge.log
 bridge/stdout.log
 bridge/stderr.log

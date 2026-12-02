@@ -52,7 +52,7 @@
 
 - **零入站端口**:飞书事件走 WebSocket 长连接,本机主动外连。
 - **Agent 可插拔**:桥接不关心你用什么 Agent,只负责"收消息 → 调命令 → 回消息"。
-- **会话隔离**:每条消息都以全新会话执行,不继承上下文,避免不同使用者的对话互相串台。
+- **按用户隔离会话**:每个飞书用户可以各自延续自己的对话上下文,互不串台;`/new` 只重置自己的会话。
 - **白名单**:只允许你指定的飞书账号(open_id)私聊驱动,防止他人借用。
 - **跨平台**:Windows(计划任务)、Linux(systemd user)、macOS(launchd)均有启动脚本。
 
@@ -170,10 +170,16 @@ cp bridge/config.example.json bridge/config.json
   "larkCli": "lark-cli",
   "agent": {
     "command": "cmdc",
-    "args": ["-p", "--yolo", "--skip-onboarding"],
+    "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
     "inputMode": "stdin",
     "cwd": "D:/project",
     "timeoutSec": 1200
+  },
+  "session": {
+    "enabled": true,
+    "resumeArgs": ["--resume", "{sessionId}"],
+    "captureRegex": "session:\\s*([0-9a-fA-F-]{8,})",
+    "invalidRegex": "(session|resume).*(not found|invalid|unknown|does not exist|不存在|无效)"
   },
   "allowedUsers": ["ou_你的open_id"],
   "allowGroupChats": false,
@@ -192,8 +198,15 @@ cp bridge/config.example.json bridge/config.json
 | `agent.cwd` | Agent 的工作目录,决定它能操作哪个项目 |
 | `allowedUsers` | 允许驱动它的飞书用户 open_id;可从桥接日志里第一次收到的 `sender_id` 获取 |
 | `allowGroupChats` | 是否允许群聊(默认关闭;群聊需 @ 机器人) |
+| `session.enabled` | 开启按用户隔离的会话延续;关闭则每条消息都是全新会话 |
+| `session.resumeArgs` | 继续会话的参数模板,`{sessionId}` 会被替换为该用户的会话 id |
+| `session.captureRegex` | 从 Agent 输出里抓取会话 id 的正则(第 1 个捕获组),用于首次创建会话后记录 |
+| `session.invalidRegex` | 可选项;续会话失败且 stderr 命中该正则时,自动丢弃旧会话并重开 |
 
 > 获取自己的 open_id:`lark-cli auth status` 输出里的 `openId` 即当前登录用户。
+>
+> 会话映射保存在 `bridge/sessions.json`(已 gitignore),重启桥接不会丢失;想给某个用户
+> 换新会话,让他发 `/new` 即可。
 
 ---
 
@@ -249,25 +262,26 @@ launchctl list | grep lark-agent-bridge
 
 | 输入 | 行为 |
 |---|---|
-| 普通文本 | 每次以**全新会话**执行,不继承之前上下文 |
-| `/new <内容>` | 兼容写法,等价于普通文本 |
+| 普通文本 | 延续**你自己**的会话(按 `sender_id` 隔离) |
+| `/new` | 清空你自己的会话映射,下一条消息从全新会话开始 |
+| `/new <内容>` | 清空后立即用新会话执行这条内容 |
 
-> **为什么默认不延续会话**:桥接通常会被多人共用,`--continue` 会让后一个使用者延续前一个
-> 人的会话上下文,造成信息泄露。如果确实需要连续对话,可以在 `agent.args` 里自行加回
-> `--continue`,但要清楚这意味着**所有使用者共享同一份上下文**。
+> 为什么会话要按用户隔离:桥接通常被多人共用,如果所有消息共用一个 `--continue`,后一个
+> 使用者会继承前一个人的上下文,造成信息泄露。桥接现在为每个 `sender_id` 保存独立的
+> session id,并用各 Agent 的"继续会话"参数恢复。
 
 ---
 
 ## 适配不同的 Agent
 
-桥接只依赖三件事:**stdin 传 prompt、stdout 拿结果、参数里指定放行策略**。
+桥接只依赖三件事:**stdin 传 prompt、stdout 拿结果、参数里指定放行与会话策略**。
 下表是常见 Agent 的推荐参数(以本机 `--help` 为准,版本差异较大):
 
-| Agent | args 示例 | 说明 |
+| Agent | args 示例 | 会话参数 |
 |---|---|---|
-| Command Code | `["-p","--yolo","--skip-onboarding"]` | `-p` headless;`--yolo` 允许改文件/执行命令;需要连续对话时再加 `--continue` |
-| Claude Code | `["-p","--dangerously-skip-permissions"]` | 也可用 `--permission-mode acceptEdits` 更保守;连续对话加 `--continue` |
-| Codex CLI | `["exec","-"]` | `exec` 为非交互模式;继续会话参数随版本,请查 `codex exec --help` |
+| Command Code | `["-p","--yolo","--skip-onboarding","--verbose"]` | `["--resume","{sessionId}"]`,id 来自 stderr 的 `session: <uuid>` |
+| Claude Code | `["-p","--dangerously-skip-permissions"]` | `["--resume","{sessionId}"]`(id 需另行捕获,可关闭 session) |
+| Codex CLI | `["exec","-"]` | 视版本,自行填写 |
 | 任意脚本 | 自定义 | 只要能读 stdin、输出 stdout 即可接入 |
 
 安全性由弱到强:`只读模式` < `自动接受编辑` < `完全放行(--yolo)`。建议先用保守模式跑通,
@@ -345,7 +359,8 @@ lark-cli-agent-bridge/
 ├── .gitignore
 ├── bridge/
 │   ├── bridge.mjs                  # 桥接主程序(零依赖)
-│   └── config.example.json         # 配置示例
+│   ├── config.example.json         # 配置示例
+│   └── sessions.json               # 运行时生成的用户会话映射(已 gitignore)
 ├── scripts/
 │   ├── windows/
 │   │   ├── start-bridge.ps1        # 启动(幂等,单实例)

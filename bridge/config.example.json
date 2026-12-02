@@ -2,10 +2,16 @@
   "larkCli": "lark-cli",
   "agent": {
     "command": "cmdc",
-    "args": ["-p", "--yolo", "--skip-onboarding"],
+    "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
     "inputMode": "stdin",
     "cwd": "D:/project",
     "timeoutSec": 1200
+  },
+  "session": {
+    "enabled": true,
+    "resumeArgs": ["--resume", "{sessionId}"],
+    "captureRegex": "session:\\s*([0-9a-fA-F-]{8,})",
+    "invalidRegex": "(session|resume).*(not found|invalid|unknown|does not exist|不存在|无效)"
   },
   "allowedUsers": ["ou_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
   "allowGroupChats": false,

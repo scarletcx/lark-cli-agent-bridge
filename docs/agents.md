@@ -60,17 +60,31 @@ echo "你好" | codex exec -
 ```json
 {
   "command": "cmdc",
-  "args": ["-p", "--yolo", "--skip-onboarding"],
+  "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
   "inputMode": "stdin",
   "cwd": "D:/project/my-repo",
   "timeoutSec": 1200
 }
 ```
 
+配套的按用户会话配置:
+
+```json
+{
+  "session": {
+    "enabled": true,
+    "resumeArgs": ["--resume", "{sessionId}"],
+    "captureRegex": "session:\\s*([0-9a-fA-F-]{8,})",
+    "invalidRegex": "(session|resume).*(not found|invalid|unknown|does not exist|不存在|无效)"
+  }
+}
+```
+
 - `-p`:headless 单次执行,输出到 stdout 后退出。
 - `--yolo`:允许写文件与执行命令(headless 默认禁止)。保守做法是去掉它,只读问答。
-- **不要默认加 `--continue`**:桥接可能被多人共用,它会让人延续上一个人的会话上下文,
-  造成信息泄露。确需连续对话再加回,并清楚这意味着所有使用者共享同一份上下文。
+- `--verbose`:把本次会话 id 打到 stderr(`session: <uuid>`),桥接用它记录并在下一条消息
+  里用 `--resume` 恢复;不同 `sender_id` 各自一条会话,互不串台。
+- `/new` 只清空发起者自己的会话映射。
 
 手动验证:
 
@@ -150,9 +164,12 @@ echo "收到: $prompt"
 
 ## 会话与并发
 
-- 桥接**默认每条消息都是新会话**,不会延续上下文;如需连续对话,自行在 `agent.args`
-  里加上各 Agent 的"继续会话"参数,并注意共用桥接时的上下文串台风险。
-- 超时、队列、分条等行为与是否延续会话无关。
+- 桥接**串行**处理消息:上一条没跑完,下一条排队。
+- 开启 `session.enabled` 后,每个 `sender_id` 维护独立会话:同一个人的多轮消息连续,
+  不同人之间完全隔离。映射写入 `bridge/sessions.json`,重启不丢。
+- Agent 的"继续会话"参数与 id 捕获方式因 CLI 而异:Command Code 用 `--verbose` 输出
+  `session: <uuid>`;其他 Agent 如果没有可捕获的 id,可关闭 `session` 功能(每条消息全新)。
+- `/new` 清空当前用户自己的会话。
 
 ---
 
