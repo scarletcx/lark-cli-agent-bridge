@@ -52,7 +52,7 @@
 
 - **零入站端口**:飞书事件走 WebSocket 长连接,本机主动外连。
 - **Agent 可插拔**:桥接不关心你用什么 Agent,只负责"收消息 → 调命令 → 回消息"。
-- **会话连续**:默认给 Agent 加"继续上次会话"参数,像和同一个人聊天。
+- **会话隔离**:每条消息都以全新会话执行,不继承上下文,避免不同使用者的对话互相串台。
 - **白名单**:只允许你指定的飞书账号(open_id)私聊驱动,防止他人借用。
 - **跨平台**:Windows(计划任务)、Linux(systemd user)、macOS(launchd)均有启动脚本。
 
@@ -170,7 +170,7 @@ cp bridge/config.example.json bridge/config.json
   "larkCli": "lark-cli",
   "agent": {
     "command": "cmdc",
-    "args": ["-p", "--continue", "--yolo", "--skip-onboarding"],
+    "args": ["-p", "--yolo", "--skip-onboarding"],
     "inputMode": "stdin",
     "cwd": "D:/project",
     "timeoutSec": 1200
@@ -249,21 +249,25 @@ launchctl list | grep lark-agent-bridge
 
 | 输入 | 行为 |
 |---|---|
-| 普通文本 | 延续同一会话执行 |
-| `/new <内容>` | 丢弃上次会话,新开一轮 |
+| 普通文本 | 每次以**全新会话**执行,不继承之前上下文 |
+| `/new <内容>` | 兼容写法,等价于普通文本 |
+
+> **为什么默认不延续会话**:桥接通常会被多人共用,`--continue` 会让后一个使用者延续前一个
+> 人的会话上下文,造成信息泄露。如果确实需要连续对话,可以在 `agent.args` 里自行加回
+> `--continue`,但要清楚这意味着**所有使用者共享同一份上下文**。
 
 ---
 
 ## 适配不同的 Agent
 
-桥接只依赖三件事:**stdin 传 prompt、stdout 拿结果、参数里指定会话延续与放行策略**。
+桥接只依赖三件事:**stdin 传 prompt、stdout 拿结果、参数里指定放行策略**。
 下表是常见 Agent 的推荐参数(以本机 `--help` 为准,版本差异较大):
 
 | Agent | args 示例 | 说明 |
 |---|---|---|
-| Command Code | `["-p","--continue","--yolo","--skip-onboarding"]` | `-p` headless;`--yolo` 允许改文件/执行命令 |
-| Claude Code | `["-p","--continue","--dangerously-skip-permissions"]` | 也可用 `--permission-mode acceptEdits` 更保守 |
-| Codex CLI | `["exec","-"]` 或 `["exec","--last"]` | `exec` 为非交互模式;继续会话参数随版本,请查 `codex exec --help` |
+| Command Code | `["-p","--yolo","--skip-onboarding"]` | `-p` headless;`--yolo` 允许改文件/执行命令;需要连续对话时再加 `--continue` |
+| Claude Code | `["-p","--dangerously-skip-permissions"]` | 也可用 `--permission-mode acceptEdits` 更保守;连续对话加 `--continue` |
+| Codex CLI | `["exec","-"]` | `exec` 为非交互模式;继续会话参数随版本,请查 `codex exec --help` |
 | 任意脚本 | 自定义 | 只要能读 stdin、输出 stdout 即可接入 |
 
 安全性由弱到强:`只读模式` < `自动接受编辑` < `完全放行(--yolo)`。建议先用保守模式跑通,

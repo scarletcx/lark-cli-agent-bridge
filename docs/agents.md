@@ -20,7 +20,7 @@
 {
   "agent": {
     "command": "cmdc",
-    "args": ["-p", "--continue", "--yolo", "--skip-onboarding"],
+    "args": ["-p", "--yolo", "--skip-onboarding"],
     "inputMode": "stdin"
   }
 }
@@ -60,7 +60,7 @@ echo "你好" | codex exec -
 ```json
 {
   "command": "cmdc",
-  "args": ["-p", "--continue", "--yolo", "--skip-onboarding"],
+  "args": ["-p", "--yolo", "--skip-onboarding"],
   "inputMode": "stdin",
   "cwd": "D:/project/my-repo",
   "timeoutSec": 1200
@@ -68,9 +68,9 @@ echo "你好" | codex exec -
 ```
 
 - `-p`:headless 单次执行,输出到 stdout 后退出。
-- `--continue`:延续当前目录下最近的 headless 会话。
 - `--yolo`:允许写文件与执行命令(headless 默认禁止)。保守做法是去掉它,只读问答。
-- 换新会话:`/new` 前缀会被桥接翻译为"去掉 `--continue`"。
+- **不要默认加 `--continue`**:桥接可能被多人共用,它会让人延续上一个人的会话上下文,
+  造成信息泄露。确需连续对话再加回,并清楚这意味着所有使用者共享同一份上下文。
 
 手动验证:
 
@@ -85,7 +85,7 @@ echo "只回复两个字:收到" | cmdc -p --skip-onboarding
 ```json
 {
   "command": "claude",
-  "args": ["-p", "--continue", "--dangerously-skip-permissions"],
+  "args": ["-p", "--dangerously-skip-permissions"],
   "inputMode": "stdin",
   "cwd": "/Users/you/project",
   "timeoutSec": 1200
@@ -93,9 +93,9 @@ echo "只回复两个字:收到" | cmdc -p --skip-onboarding
 ```
 
 - `-p`:打印模式。
-- `--continue`(`-c`):继续最近一次会话。
 - `--dangerously-skip-permissions`:跳过所有确认;更保守的替代:
   `--permission-mode acceptEdits` 或 `--permission-mode plan`。
+- 默认不延续会话;需要连续对话时再加 `--continue`(`-c`)。
 
 手动验证:
 
@@ -150,10 +150,9 @@ echo "收到: $prompt"
 
 ## 会话与并发
 
-- 桥接**串行**处理消息:上一条没跑完,下一条排队。
-- "继续会话"依赖各 Agent 自己的会话存储。Command Code 只续同目录下的 headless 会话;
-  Claude Code / Codex 同样按工作目录区分。
-- 想每次全新:`/new 你的问题`。
+- 桥接**默认每条消息都是新会话**,不会延续上下文;如需连续对话,自行在 `agent.args`
+  里加上各 Agent 的"继续会话"参数,并注意共用桥接时的上下文串台风险。
+- 超时、队列、分条等行为与是否延续会话无关。
 
 ---
 

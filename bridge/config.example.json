@@ -2,7 +2,7 @@
   "larkCli": "lark-cli",
   "agent": {
     "command": "cmdc",
-    "args": ["-p", "--continue", "--yolo", "--skip-onboarding"],
+    "args": ["-p", "--yolo", "--skip-onboarding"],
     "inputMode": "stdin",
     "cwd": "D:/project",
     "timeoutSec": 1200
