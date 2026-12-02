@@ -5,13 +5,24 @@
     "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
     "inputMode": "stdin",
     "cwd": "D:/project",
-    "timeoutSec": 1200
+    "timeoutSec": 900
   },
   "session": {
     "enabled": true,
     "resumeArgs": ["--resume", "{sessionId}"],
     "captureRegex": "session:\\s*([0-9a-fA-F-]{8,})",
     "invalidRegex": "(session|resume).*(not found|invalid|unknown|does not exist|不存在|无效)"
+  },
+  "concurrency": {
+    "globalMax": 2
+  },
+  "queue": {
+    "feedback": true
+  },
+  "workspace": {
+    "mode": "auto",
+    "base": "",
+    "exclude": ["node_modules", ".git", "bridge", "feishu-bridge"]
   },
   "allowedUsers": ["ou_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
   "allowGroupChats": false,

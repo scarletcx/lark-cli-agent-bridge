@@ -53,6 +53,8 @@
 - **零入站端口**:飞书事件走 WebSocket 长连接,本机主动外连。
 - **Agent 可插拔**:桥接不关心你用什么 Agent,只负责"收消息 → 调命令 → 回消息"。
 - **按用户隔离会话**:每个飞书用户可以各自延续自己的对话上下文,互不串台;`/new` 只重置自己的会话。
+- **并发可控**:同一用户内部串行,不同用户之间最多同时跑 `globalMax` 个(默认 2),排队时回复"前面还有 N 条"。
+- **工作目录隔离**:支持 git worktree 或按用户复制工作目录,避免多人同时改同一份文件。
 - **白名单**:只允许你指定的飞书账号(open_id)私聊驱动,防止他人借用。
 - **跨平台**:Windows(计划任务)、Linux(systemd user)、macOS(launchd)均有启动脚本。
 
@@ -173,13 +175,24 @@ cp bridge/config.example.json bridge/config.json
     "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
     "inputMode": "stdin",
     "cwd": "D:/project",
-    "timeoutSec": 1200
+    "timeoutSec": 900
   },
   "session": {
     "enabled": true,
     "resumeArgs": ["--resume", "{sessionId}"],
     "captureRegex": "session:\\s*([0-9a-fA-F-]{8,})",
     "invalidRegex": "(session|resume).*(not found|invalid|unknown|does not exist|不存在|无效)"
+  },
+  "concurrency": {
+    "globalMax": 2
+  },
+  "queue": {
+    "feedback": true
+  },
+  "workspace": {
+    "mode": "auto",
+    "base": "",
+    "exclude": ["node_modules", ".git", "bridge", "feishu-bridge"]
   },
   "allowedUsers": ["ou_你的open_id"],
   "allowGroupChats": false,
@@ -202,6 +215,11 @@ cp bridge/config.example.json bridge/config.json
 | `session.resumeArgs` | 继续会话的参数模板,`{sessionId}` 会被替换为该用户的会话 id |
 | `session.captureRegex` | 从 Agent 输出里抓取会话 id 的正则(第 1 个捕获组),用于首次创建会话后记录 |
 | `session.invalidRegex` | 可选项;续会话失败且 stderr 命中该正则时,自动丢弃旧会话并重开 |
+| `agent.timeoutSec` | 单条请求超时,默认 900(15 分钟);超时会杀掉整个进程树 |
+| `concurrency.globalMax` | 全局同时运行的任务数,默认 2;同一用户的任务始终串行 |
+| `queue.feedback` | 排队时是否回复"前面还有 N 条",默认开启 |
+| `workspace.mode` | `auto` / `worktree` / `copy` / `shared`,见下方"并发与工作目录隔离" |
+| `workspace.base` | worktree 或副本的存放目录;留空时默认放在 `agent.cwd` 同级 |
 
 > 获取自己的 open_id:`lark-cli auth status` 输出里的 `openId` 即当前登录用户。
 >
@@ -269,6 +287,35 @@ launchctl list | grep lark-agent-bridge
 > 为什么会话要按用户隔离:桥接通常被多人共用,如果所有消息共用一个 `--continue`,后一个
 > 使用者会继承前一个人的上下文,造成信息泄露。桥接现在为每个 `sender_id` 保存独立的
 > session id,并用各 Agent 的"继续会话"参数恢复。
+
+---
+
+## 并发与工作目录隔离
+
+**调度模型**
+
+```text
+用户 A 消息 ─► A 队列 ─┐
+用户 B 消息 ─► B 队列 ─┼─► 全局并发上限 globalMax(默认 2)
+用户 C 消息 ─► C 队列 ─┘
+```
+
+- 同一用户内部严格串行,保证会话不会被并发写坏;
+- 不同用户之间按 `globalMax` 并行;
+- 排队的消息会先收到 `🕒 前面还有 N 条,排队中…`;
+- 每条请求独立计时,`agent.timeoutSec` 到点即杀进程树,不会拖住整个队列。
+
+**工作目录模式**
+
+| mode | 行为 | 适用场景 |
+|---|---|---|
+| `auto`(默认) | `agent.cwd` 是 git 仓库 → worktree;否则 → 目录副本 | 大多数情况 |
+| `worktree` | `git worktree add --detach` 到 `base/<用户>` | 同一仓库多人并行开发 |
+| `copy` | 首次为每个用户复制 `agent.cwd`(可排除目录) | 非 git 项目 |
+| `shared` | 所有人共用一个目录 | 单人使用,或只读问答 |
+
+> 注意:工作目录隔离解决的是"两个人同时改文件互相覆盖";它不是安全沙箱。如果 Agent 以
+> `--yolo` 运行,它仍然可以通过绝对路径访问机器上的任何文件。
 
 ---
 
