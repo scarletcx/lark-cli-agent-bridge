@@ -1,0 +1,14 @@
+{
+  "larkCli": "lark-cli",
+  "agent": {
+    "command": "cmdc",
+    "args": ["-p", "--continue", "--yolo", "--skip-onboarding"],
+    "inputMode": "stdin",
+    "cwd": "D:/project",
+    "timeoutSec": 1200
+  },
+  "allowedUsers": ["ou_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+  "allowGroupChats": false,
+  "ackText": "⏳ 处理中…",
+  "replyChunkSize": 3500
+}

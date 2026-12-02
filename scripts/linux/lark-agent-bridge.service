@@ -1,0 +1,14 @@
+[Unit]
+Description=Lark CLI Agent Bridge
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=__INSTALL_DIR__/bridge
+ExecStart=/usr/bin/env node __INSTALL_DIR__/bridge/bridge.mjs
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=default.target

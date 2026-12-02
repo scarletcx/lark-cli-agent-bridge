@@ -1,0 +1,8 @@
+node_modules/
+bridge/config.json
+bridge/bridge.log
+bridge/stdout.log
+bridge/stderr.log
+bridge/bridge.pid
+.DS_Store
+*.local
