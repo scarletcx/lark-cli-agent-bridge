@@ -40,7 +40,7 @@ function loadConfig() {
   cfg.agent.args = cfg.agent.args || ['-p'];
   cfg.agent.inputMode = cfg.agent.inputMode || 'stdin';
   cfg.agent.cwd = cfg.agent.cwd || process.cwd();
-  cfg.agent.timeoutSec = Number(cfg.agent.timeoutSec || 900);
+  cfg.agent.timeoutSec = Number(cfg.agent.timeoutSec || 3600);
   cfg.allowedUsers = cfg.allowedUsers || [];
   cfg.allowGroupChats = !!cfg.allowGroupChats;
   cfg.ackText = cfg.ackText === undefined ? '⏳ 处理中…' : cfg.ackText;

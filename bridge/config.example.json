@@ -5,7 +5,7 @@
     "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
     "inputMode": "stdin",
     "cwd": "D:/project",
-    "timeoutSec": 900
+    "timeoutSec": 3600
   },
   "session": {
     "enabled": true,

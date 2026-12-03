@@ -175,7 +175,7 @@ cp bridge/config.example.json bridge/config.json
     "args": ["-p", "--yolo", "--skip-onboarding", "--verbose"],
     "inputMode": "stdin",
     "cwd": "D:/project",
-    "timeoutSec": 900
+    "timeoutSec": 3600
   },
   "session": {
     "enabled": true,
@@ -215,7 +215,7 @@ cp bridge/config.example.json bridge/config.json
 | `session.resumeArgs` | 继续会话的参数模板,`{sessionId}` 会被替换为该用户的会话 id |
 | `session.captureRegex` | 从 Agent 输出里抓取会话 id 的正则(第 1 个捕获组),用于首次创建会话后记录 |
 | `session.invalidRegex` | 可选项;续会话失败且 stderr 命中该正则时,自动丢弃旧会话并重开 |
-| `agent.timeoutSec` | 单条请求超时,默认 900(15 分钟);超时会杀掉整个进程树 |
+| `agent.timeoutSec` | 单条请求超时,默认 3600(1 小时);超时会杀掉整个进程树 |
 | `concurrency.globalMax` | 全局同时运行的任务数,默认 2;同一用户的任务始终串行 |
 | `queue.feedback` | 排队时是否回复"前面还有 N 条",默认开启 |
 | `workspace.mode` | `auto` / `worktree` / `copy` / `shared`,见下方"并发与工作目录隔离" |
