@@ -8,7 +8,9 @@ if (-not (Test-Path (Join-Path $bridge 'config.json'))) {
     Write-Error "缺少 bridge/config.json,请先复制 config.example.json 并填写。"
 }
 
-$tag = '--tag=' + (Get-FileHash -Path $bridge -Algorithm SHA256).Hash.Substring(0, 8).ToLower()
+$sha256 = [System.Security.Cryptography.SHA256]::Create()
+$hash = -join ($sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($bridge.ToLowerInvariant())) | ForEach-Object { $_.ToString('x2') })
+$tag = '--tag=' + $hash.Substring(0, 8)
 $existing = Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match [regex]::Escape($tag) }
 if ($existing) {
